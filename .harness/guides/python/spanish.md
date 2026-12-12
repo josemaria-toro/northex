@@ -8,6 +8,7 @@ Esta guía define cómo se desarrollan en Python las aplicaciones de backend (AP
 
 Python se utiliza para el desarrollo de aplicaciones de backend. Todo proyecto debe cumplir:
 
+- **Framework**: [`nexora`](https://github.com/josemaria-toro/nexora/releases) es el framework de desarrollo Python de uso obligatorio: aporta los componentes (configuración, base de datos, etc.) sobre los que se apoya esta guía.
 - **Estilo**: PEP 8 y formateo con `black`.
 - **Arquitectura**: hexagonal (puertos y adaptadores), respetando los principios SOLID.
 - **Asincronía**: todo el código de entrada/salida es asíncrono (`asyncio`).
@@ -19,6 +20,7 @@ Python se utiliza para el desarrollo de aplicaciones de backend. Todo proyecto d
 | Ámbito | Tecnología | Librería |
 |---|---|---|
 | Lenguaje | Python 3.12 o superior | — |
+| Framework | nexora (obligatorio) | `nexora` |
 | API REST | FastAPI sobre uvicorn | `fastapi`, `uvicorn` |
 | gRPC (si el proyecto lo requiere) | gRPC asíncrono | `grpcio`, `grpcio-tools` (`grpc.aio`) |
 | Base de datos | PostgreSQL | `sqlalchemy[asyncio]`, `asyncpg` |
@@ -51,12 +53,14 @@ Reglas de oro:
 10. Los métodos dejan **trazas de logging** con distintas severidades (sección 10.7) y las clases, propiedades y métodos públicos están **documentados en inglés** (sección 6).
 11. La capa de aplicación se organiza en **comandos y consultas** (sección 4), los repositorios de infraestructura heredan de una **clase base** común (sección 10.4) y la información compartida entre DTOs, modelos y entidades se reutiliza mediante **clases base o composición** (sección 4).
 12. **Seguridad**: autenticación delegada en un proveedor de identidad, autorización con RBAC y comprobación de propiedad del objeto en la capa de aplicación, secretos cifrados en ficheros JSON o en la tabla `settings` y leídos con `get_secret` (nunca en variables de entorno en claro) y entradas validadas (sección 10.8).
+13. **`nexora` es obligatorio**: todo proyecto de backend se construye sobre el framework `nexora`, fijado a una versión publicada en sus [releases](https://github.com/josemaria-toro/nexora/releases); se usan sus componentes antes de escribir equivalentes propios.
 
 ## 2. Entorno virtual y dependencias
 
 - Cada proyecto tiene su entorno virtual en `.venv/`, en la raíz del repositorio. No se usan entornos a nivel de usuario ni de sistema, ni se instalan paquetes globalmente.
 - `.venv/` **no se versiona** (se incluye en `.gitignore`).
 - La versión de Python se declara en `pyproject.toml` (`requires-python`).
+- `nexora` es una **dependencia de ejecución** de todo proyecto. Sus versiones se publican en sus [releases](https://github.com/josemaria-toro/nexora/releases); se fija una versión publicada exacta en `[project] dependencies` y se actualiza de forma deliberada, revisando las notas de la versión.
 - Las dependencias y la configuración de las herramientas se declaran en `pyproject.toml`: dependencias de ejecución en `[project] dependencies` y las de desarrollo (black, ruff, mypy, import-linter, pytest, pytest-cov, pip-audit…) en `[project.optional-dependencies] dev`. Las versiones se acotan para que la instalación sea reproducible.
 
 Creación y uso del entorno:
