@@ -12,7 +12,7 @@ Guides live in `.harness/guides/<topic>/english.md` (Spanish copy: `spanish.md`;
 | `branching` | Always: branches, commits, PRs, tags, versioning, git identity |
 | `documentation` | Always: `docs/project.en.md` + `docs/project.es.md`, kept in sync, updated in the same PR |
 | `security` | Always: OWASP-based rules (RBAC, secrets, hardening, supply chain) |
-| `python` | Backend: FastAPI, hexagonal architecture, async, `.venv`, black/ruff/mypy/import-linter/pytest/pip-audit |
+| `python` | Backend: **`nexora` framework is mandatory** ([releases](https://github.com/josemaria-toro/nexora/releases)), FastAPI, hexagonal architecture, async, `.venv`, black/ruff/mypy/import-linter/pytest/pip-audit |
 | `react` | Frontend SPA: TypeScript strict, feature-based, TanStack Query, Zustand, Vitest, Playwright |
 | `database` | Data model: snake_case English names, UUID v7 PKs, NOT NULL by default, audit columns |
 | `ui` | Design system: Montserrat, Material Icons, tokens, light/dark, WCAG 2.0 AA; visual reference in `ui/example/index.html` |

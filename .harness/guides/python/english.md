@@ -8,6 +8,7 @@ This guide defines how backend applications (APIs, gRPC services, workers, jobs,
 
 Python is used for backend application development. Every project must comply with:
 
+- **Framework**: [`nexora`](https://github.com/josemaria-toro/nexora/releases) is the mandatory Python development framework: it provides the components (configuration, database, etc.) that this guide builds on.
 - **Style**: PEP 8 and formatting with `black`.
 - **Architecture**: hexagonal (ports and adapters), following the SOLID principles.
 - **Asynchrony**: all input/output code is asynchronous (`asyncio`).
@@ -19,6 +20,7 @@ Python is used for backend application development. Every project must comply wi
 | Area | Technology | Library |
 |---|---|---|
 | Language | Python 3.12 or higher | — |
+| Framework | nexora (mandatory) | `nexora` |
 | REST API | FastAPI on uvicorn | `fastapi`, `uvicorn` |
 | gRPC (if the project requires it) | Asynchronous gRPC | `grpcio`, `grpcio-tools` (`grpc.aio`) |
 | Database | PostgreSQL | `sqlalchemy[asyncio]`, `asyncpg` |
@@ -51,12 +53,14 @@ Golden rules:
 10. Methods leave **log traces** with different severities (section 10.7) and public classes, properties and methods are **documented in English** (section 6).
 11. The application layer is organised into **commands and queries** (section 4), infrastructure repositories inherit from a common **base class** (section 10.4) and information shared between DTOs, models and entities is reused through **base classes or composition** (section 4).
 12. **Security**: authentication delegated to an identity provider, authorization with RBAC and object ownership checks in the application layer, secrets encrypted in JSON files or the `settings` table and read with `get_secret` (never in plain environment variables) and validated inputs (section 10.8).
+13. **`nexora` is mandatory**: every backend project is built on the `nexora` framework, pinned to a version published in its [releases](https://github.com/josemaria-toro/nexora/releases); its components are used before writing custom equivalents.
 
 ## 2. Virtual environment and dependencies
 
 - Each project has its virtual environment in `.venv/`, at the repository root. User-level or system-level environments are not used, and packages are not installed globally.
 - `.venv/` **is not versioned** (it is included in `.gitignore`).
 - The Python version is declared in `pyproject.toml` (`requires-python`).
+- `nexora` is a **runtime dependency** of every project. Its versions are published in its [releases](https://github.com/josemaria-toro/nexora/releases); pin an exact released version in `[project] dependencies` and upgrade it deliberately, reviewing the release notes.
 - Dependencies and tool configuration are declared in `pyproject.toml`: runtime dependencies in `[project] dependencies` and development ones (black, ruff, mypy, import-linter, pytest, pytest-cov, pip-audit…) in `[project.optional-dependencies] dev`. Versions are bounded so that installation is reproducible.
 
 Creating and using the environment:
