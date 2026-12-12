@@ -837,6 +837,94 @@ async def load_settings() -> Settings:
     )
 ```
 
+### Inicialización de `nexora`: tablas de configuración y OAuth
+
+`nexora` **no incluye ficheros de migración**: aporta modelos SQLAlchemy sobre `nexora.persistence.BaseModel` (esquema `public`), de modo que cada proyecto crea y migra las tablas por su cuenta.
+
+| Componente | Tablas | Modelos | Necesario cuando |
+|---|---|---|---|
+| Configuración (fuente de base de datos) | `settings` | `SettingModel` (`nexora.configuration`) | El proyecto lee configuración de la base de datos (siempre, con el proveedor de configuración de esta guía) |
+| OAuth | `applications`, `application_domains`, `sessions` | `ApplicationModel`, `ApplicationDomainModel`, `SessionModel` (`nexora.oauth`) | El proyecto autentica usuarios con `nexora.oauth` |
+
+Reglas:
+
+- **Migraciones.** `migrations/env.py` importa los modelos de cada componente de `nexora` en uso, para que `target_metadata = BaseModel.metadata` los incluya. La primera revisión (base) crea esas tablas **antes** que las propias del proyecto; se autogenera y se revisa a mano. Una migración ya integrada no se modifica: cuando una actualización de `nexora` cambia sus modelos, se crea una migración nueva (la versión de `nexora` se fija, ver sección 2).
+- **Las migraciones se ejecutan antes que la aplicación**, como un paso separado (`alembic upgrade head`, por ejemplo un contenedor de inicialización o un job de despliegue) con la cuenta de migraciones, nunca dentro del proceso de la aplicación. La aplicación no arranca si `settings` no existe.
+- **Orden de arranque** en la raíz de composición:
+  1. Leer del entorno los valores de arranque: la cadena de conexión de la base de datos y `CONFIG_SECRET_KEY`.
+  2. Crear `Database(DatabaseOptions(...))` y abrir una sesión para la configuración.
+  3. Construir el proveedor con `ConfigurationBuilder()` (variables de entorno, ficheros JSON y `add_database(session)`) y después la clase `Settings` tipada.
+  4. Crear el cifrador `Aes256GcmCipher(Aes256GcmCipherOptions(master_key=...))`.
+  5. Si el proyecto usa OAuth, configurarlo (regla siguiente) antes de arrancar el servidor.
+- **Configuración de OAuth.** Las opciones se construyen con `from_configuration(provider)`: `SessionOptions`, `EntraIdOptions`, `OAuthRouterOptions`, `OAuthSessionMiddlewareOptions` y `SessionCleanupOptions`. Después la aplicación: (1) crea `EntraIdClient(options, http, provider, cache)` con el `httpx.AsyncClient` compartido y una `BaseCache`; (2) incluye `OAuthEntraIDRouter`, que expone `GET {prefix}/login`, `GET {prefix}/callback` y `POST {prefix}/logout` (prefijo por defecto `/api/v1/oauth`); (3) añade `OAuthSessionMiddleware`, que responde `401` a toda petición sin una cookie de sesión válida; y (4) abre `SessionCleanup` con `async with` en el `lifespan`.
+- **Rutas exentas.** El middleware solo exime las rutas de `oauth:middleware:exemptPaths` (por defecto `/api/v1/oauth`). El endpoint de salud y, en preproducción, las rutas de Swagger (sección 10.2) se añaden a esa lista; todo lo demás exige sesión.
+- **Aplicaciones.** Cada aplicación que autentica es una fila de `applications` (identificador de cliente, tenant, scopes, URL de error) con sus orígenes permitidos en `application_domains`. `client_secret_key` contiene la **clave de configuración** del secreto de cliente cifrado, nunca el secreto. Estas filas son datos de cada entorno: las carga un paso de operaciones, no las migraciones, y no se versiona nada secreto.
+- Claves conocidas: `oauth:router:prefix`, `oauth:router:behindProxy`, `oauth:entra:redirectUri` (obligatoria), `oauth:entra:authority`, `oauth:middleware:exemptPaths`, `oauth:cleanup:intervalSeconds` y las claves `oauth:session:*` (`cookieName`, `cookieSecure`, `cookieSameSite` y las duraciones). Se documentan en la documentación del proyecto como cualquier otra clave.
+
+```python
+# migrations/env.py (extracto)
+from nexora.configuration import SettingModel  # noqa: F401  (registra `settings`)
+from nexora.oauth import (  # noqa: F401  (registra las tablas de OAuth)
+    ApplicationDomainModel,
+    ApplicationModel,
+    SessionModel,
+)
+from nexora.persistence import BaseModel
+
+target_metadata = BaseModel.metadata
+```
+
+```python
+# infrastructure/bootstrap/oauth.py (extracto)
+import httpx
+from fastapi import FastAPI
+from nexora.cache import BaseCache
+from nexora.configuration import BaseConfigurationProvider
+from nexora.cryptography import BaseCipher
+from nexora.oauth import (
+    EntraIdClient,
+    EntraIdOptions,
+    OAuthEntraIDRouter,
+    OAuthRouterOptions,
+    OAuthSessionMiddleware,
+    OAuthSessionMiddlewareOptions,
+    SessionCleanup,
+    SessionCleanupOptions,
+    SessionOptions,
+)
+from nexora.persistence import Database
+
+
+def add_oauth(
+    app: FastAPI,
+    database: Database,
+    cipher: BaseCipher,
+    provider: BaseConfigurationProvider,
+    http: httpx.AsyncClient,
+    cache: BaseCache,
+) -> SessionCleanup:
+    """Add the OAuth router and middleware; return the cleanup to open in the lifespan."""
+    session_options = SessionOptions.from_configuration(provider)
+    client = EntraIdClient(EntraIdOptions.from_configuration(provider), http, provider, cache)
+    app.include_router(
+        OAuthEntraIDRouter(
+            database, cipher, client, session_options,
+            OAuthRouterOptions.from_configuration(provider),
+        )
+    )
+    app.add_middleware(
+        OAuthSessionMiddleware,
+        database=database,
+        cipher=cipher,
+        client=client,
+        session_options=session_options,
+        options=OAuthSessionMiddlewareOptions.from_configuration(provider),
+    )
+    return SessionCleanup(
+        database, cipher, session_options, SessionCleanupOptions.from_configuration(provider)
+    )
+```
+
 ## 10. Tecnologías
 
 ### 10.1 asyncio
@@ -937,6 +1025,7 @@ if __name__ == "__main__":
 - Las consultas usan siempre parámetros enlazados; nunca se construyen SQL concatenando cadenas.
 - **Alembic** gestiona todos los cambios de esquema, en el directorio `migrations/` de la raíz (plantilla asíncrona: `alembic init -t async migrations`). Con el framework, `target_metadata` es `BaseModel.metadata` de `nexora.persistence`.
 - `migrations/env.py` obtiene la URL de la base de datos de `Settings`, no de `alembic.ini`.
+- Las tablas de los componentes de `nexora` en uso (`settings`, `applications`, `application_domains`, `sessions`) las crea la primera migración del propio proyecto, porque `nexora` no incluye migraciones (ver «Inicialización de `nexora`» en la sección 9).
 - Las migraciones autogeneradas **se revisan a mano** antes de integrarse. Una migración ya integrada **no se modifica**: se crea una nueva.
 - En CI las migraciones se ejecutan contra un PostgreSQL efímero.
 
