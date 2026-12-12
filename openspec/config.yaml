@@ -1,0 +1,53 @@
+schema: spec-driven
+
+# Project context. Source of truth: .harness/guides/openspec/english.md
+context: |
+  Workflow: explore -> design -> implement -> archive. Moving from one phase to
+  the next requires the user's explicit approval.
+  Only ONE open change at a time in openspec/changes/ (archive/ not counted).
+  A change has at most 10 deltas (each added or modified requirement counts as
+  one). If there are more, warn the user with the count and the list; the user
+  decides: continue (note it in design.md "Decisions"), redefine, or move
+  deltas to debt tickets.
+  All artifacts (proposal, design, tasks, deltas), debt tickets, branches,
+  commits and PRs are written in English, whatever the conversation language.
+  The change name is lowercase ASCII, hyphen-separated, starting with a verb
+  (e.g. add-order-cancellation) and equals the branch suffix:
+  <feature|bug|chore|hotfix>/<change-name>.
+  Open questions live only in the "Open Questions" section of design.md and
+  block the move to implement and to archive; resolve them or move them to a
+  debt ticket (GitHub issue with the Debt form, label `debt`). Debt is never
+  recorded in repository files.
+  Specs describe observable behaviour (SHALL/MUST + WHEN/THEN scenarios);
+  implementation details go in design.md.
+  Code must follow the development guides in .harness/guides/ (python, react,
+  database, security, ui, documentation, branching).
+
+rules:
+  proposal:
+    - Write in English.
+    - If the change starts from a debt ticket, cite its number (#123).
+  specs:
+    - Write in English.
+    - Use SHALL or MUST in requirements and WHEN/THEN in scenarios; every requirement has at least one scenario.
+    - Describe observable behaviour only, never implementation details.
+    - Keep the change at 10 deltas or fewer; warn the user otherwise.
+  design:
+    - Write in English.
+    - Keep an "Open Questions" section; it must be empty before implementing or archiving.
+    - Record the delta count and any accepted exception in "Decisions"; note debt as "Deferred to #<ticket>".
+  tasks:
+    - Write in English, with checkboxes, in implementation order.
+    - Include tests and affected documentation; verifications (format, lint, typing, tests, build) run in Docker containers.
+
+operations:
+  apply:
+    guidance:
+      - Follow the project development guides in .harness/guides/.
+      - If the design changes during implementation, go back to design, validate again and ask for the user's new approval.
+      - Do not commit without the user's approval; follow the three-commit scheme of the OpenSpec guide.
+  archive:
+    guidance:
+      - Run `openspec validate <change-name> --strict` first; never use --skip-specs or --no-validate.
+      - Refuse to archive with open questions.
+      - Commit 3 closes resolved debt tickets with `Closes #<number>`; then ask the user to merge (PR if a remote exists).
